@@ -32,7 +32,7 @@ Example configuration files are provided and should be edited before running the
 # Available Scripts for Computing Ground Motion at Position/Distance
 There are four wrapper scripts available designed to create FinDer templates or FinDer scenario input data (data_ files). The different wrappers allow for different input specifications (fault geometry or parameters) and/or different outputs.
  * **makeFinDerTemplates**: designed to create generic FinDer templates
- * **makeFaultSpecificFinDerTemplates**: designed to create fault-specific FinDer template sets
+ * **make2DFaultSpecificFinDerTemplates**: designed to create fault-specific FinDer template sets
  * **makeEventData**: designed to create templates or scenario data for a single fault rupture 
  * **makeScenarioStnData**: designed to create ground motion data for generic fault scenarios
 
@@ -49,8 +49,8 @@ When using the FinDer template wrapper (makeFinDerTemplates.py):
 
 The script works internally with (lat, lon) values, as required by ShakeMap's structures, so the fault is placed approximately at the equator to make geographic to distance conversions simpler. The script will always create symmetric templates, and optionally *also* asymmetric templates if the "asym" configuration option is set to True. 
 
-## makeFaultSpecificFinDerTemplates
-When using the fault-specific FinDer template wrapper (makeFaultSpecificFinDerTemplates.py):
+## make2DFaultSpecificFinDerTemplates
+When using the fault-specific FinDer template wrapper (make2DFaultSpecificFinDerTemplates.py):
  * In calc.conf 
    * Set the configuration parameter ["grid"]["compute"] to True.
    * Supply the ["grid"]["griddkm"] value, i.e. the grid spacing in km.
@@ -116,7 +116,7 @@ Each test copies an _EXAMPLE folder into a temporary directory and runs the scri
 | --------- | ------------ |
 | test_makeFinDerTemplates.py	| The example as-is (10 templates plus rupinfo files). A second run uses dip 45° and asym: True, which exercises the xcorr/masklonind code you just fixed. That path works. |
 | test_makeEventData.py	| The grid config (3 templates) and the points config (3 data_ files, one line per station). |
-| test_makeFaultSpecificFinDerTemplates.py | The full example takes about 5.5 minutes, so by default this runs a reduced version: 10 km grid, M7.0–7.5, smaller sets. That takes about 40 s and still produces 4 template sets. The unmodified example only runs with --runslow. |
+| test_make2DFaultSpecificFinDerTemplates.py | The full example takes about 5.5 minutes, so by default this runs a reduced version: 10 km grid, M7.0–7.5, smaller sets. That takes about 40 s and still produces 4 template sets. The unmodified example only runs with --runslow. |
 | test_common.py | Every example config loads; rdConfig ignores comment lines and refuses a config containing code; each script starts with --help; a pyflakes check for undefined names. |
 
 Small output files are stored in the baselines value by value. Large template grids are stored as their header plus summary statistics.

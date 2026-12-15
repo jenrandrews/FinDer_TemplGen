@@ -56,7 +56,7 @@ if __name__ == "__main__":
     import os
     import logging.config
     from DEFLOG import DEFLOG
-    DEFLOG['handlers']['fileHandler']['filename'] = f'makeFaultSpecificFinDerTemplates_{time.strftime("%y%m%dT%H%M%S", time.gmtime(time.time()))}.log'
+    DEFLOG['handlers']['fileHandler']['filename'] = f'make2DFaultSpecificFinDerTemplates_{time.strftime("%y%m%dT%H%M%S", time.gmtime(time.time()))}.log'
     logging.config.dictConfig(DEFLOG)
     logger = logging.getLogger(__name__)
 
