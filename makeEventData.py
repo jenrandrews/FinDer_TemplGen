@@ -8,7 +8,8 @@ import numpy as np
 import matplotlib
 import matplotlib.pyplot as plt
 matplotlib.use('Agg')
-from math import log10
+from math import log10, cos, radians
+
 
 import wrapOQ as woq
 from openquake.hazardlib.geo.surface import ComplexFaultSurface
