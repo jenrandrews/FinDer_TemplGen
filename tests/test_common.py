@@ -12,7 +12,7 @@ import pytest
 from helpers import REPO_ROOT
 
 SCRIPTS = ['makeFinDerTemplates.py', 'makeEventData.py',
-           'makeFaultSpecificFinDerTemplates.py', 'makeScenarioStnData.py']
+           'make2DFaultSpecificFinDerTemplates.py', 'makeScenarioStnData.py']
 EXAMPLE_CONFS = sorted(REPO_ROOT.glob('*_EXAMPLE/*.conf'))
 
 

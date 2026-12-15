@@ -3,8 +3,8 @@ import pytest
 from helpers import (prepare_workdir, override_conf, run_script, snapshot, new_outputs,
                      fingerprint_outputs, check_against_baseline, read_conf, gm_type)
 
-SCRIPT = 'makeFaultSpecificFinDerTemplates.py'
-EX = 'makeFaultSpecificFinDerTemplates_EXAMPLE'
+SCRIPT = 'make2DFaultSpecificFinDerTemplates.py'
+EX = 'make2DFaultSpecificFinDerTemplates_EXAMPLE'
 GMPE = f'{EX}/gmpe_EXAMPLE.conf'
 EVENT = f'{EX}/event_EXAMPLE.conf'
 CALC = f'{EX}/calc_EXAMPLE.conf'
@@ -48,7 +48,7 @@ def test_example_fast(tmp_path, update_baselines):
     out = new_outputs(wd, before)
     sets = _check_structure(wd, calc)
     assert len(sets) > 1
-    check_against_baseline('makeFaultSpecificFinDerTemplates_fast',
+    check_against_baseline('make2DFaultSpecificFinDerTemplates_fast',
                            fingerprint_outputs(wd, out), update_baselines)
 
 
@@ -60,5 +60,5 @@ def test_example_full(tmp_path, update_baselines):
     run_script(SCRIPT, wd, GMPE, EVENT, CALC)
     out = new_outputs(wd, before)
     _check_structure(wd, CALC)
-    check_against_baseline('makeFaultSpecificFinDerTemplates_full',
+    check_against_baseline('make2DFaultSpecificFinDerTemplates_full',
                            fingerprint_outputs(wd, out), update_baselines)
