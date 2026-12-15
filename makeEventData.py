@@ -147,16 +147,22 @@ if __name__ == "__main__":
                 fout.write(f'{mag:.1f} {flen:.4f} {faultplane.get_width():.4f} {top:.2f} {bottom:.2f}\n')
                 fout2.write(f'{flen:.6f} {oname} {mag:.1f}\n')
             hstr = f'{lmean_mgmpe.shape[1]:d} {lmean_mgmpe.shape[0]:d}\n{flen:f} 0 {dkm:.1f}'
-            woq.np.savetxt(oname, lmean_mgmpe, fmt='%.6e', header=hstr, comments='')
+            np.savetxt(oname, lmean_mgmpe, fmt='%.6e', header=hstr, comments='')
 
             if calcconf['plots']:
                 plot_template(lmean_mgmpe, f'templ_{imtstr}_M{mag:.1f}.png')
 
             if calcconf['grid']['asym']:
                 oname = os.path.join(rdir, f'template_{imtstr}_L{flen:.6f}_Azi0_asym.txt')
-                masklonind = woq.floor(lmean_mgmpe.shape[1]/2) - round(xcorr/dkm)
+                xcorr = 0.
+                if evconf['evmech']['dip'] != 90.:
+                    xcorr = cos(radians(evconf['evmech']['dip'])) * faultplane.get_width()
+                xcorr = abs(xcorr)
+                if xcorr < 1e-3: # Ignore corrections smaller than 1m
+                    xcorr = 0.
+                masklonind = np.floor(lmean_mgmpe.shape[1]/2).astype(int) - round(xcorr/dkm)
                 lmean_mgmpe[:,:masklonind] = -2.0
-                woq.np.savetxt(oname, lmean_mgmpe, fmt='%.6e', header=hstr, comments='')
+                np.savetxt(oname, lmean_mgmpe, fmt='%.6e', header=hstr, comments='')
 
                 if calcconf['plots']:
                     plot_template(lmean_mgmpe, f'templ_{imtstr}_M{mag:.1f}_asym.png')
@@ -165,4 +171,3 @@ if __name__ == "__main__":
         if 'rupinfo' in calcconf and calcconf['rupinfo']:
             fout.close()
             fout2.close()
-
