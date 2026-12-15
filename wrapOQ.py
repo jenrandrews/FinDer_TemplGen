@@ -16,7 +16,7 @@ from openquake.hazardlib.gsim.base import DistancesContext
 from openquake.hazardlib.gsim.base import SitesContext
 from openquake.hazardlib.geo import geodetic, Point, Line, Mesh, RectangularMesh
 from openquake.hazardlib.geo import utils
-from openquake.hazardlib.geo.surface import PlanarSurface, SimpleFaultSurface, ComplexFaultSurface
+from openquake.hazardlib.geo.surface import SimpleFaultSurface, ComplexFaultSurface
 
 # shakemap imports
 try:
@@ -112,6 +112,60 @@ def createSiteContext(shape, vs30):
 # --------------------------------------------------------------------------
 # Rupture Context
 # --------------------------------------------------------------------------
+
+class CurvedFaultSurface(SimpleFaultSurface):
+    '''
+    SimpleFaultSurface with PlanarSurface-style corner attributes, so existing
+    code that reads faultplane.top_left.depth etc. keeps working.
+    Mesh rows run down-dip (row 0 = top edge), columns run along strike.
+    '''
+    def _corner(self, row, col):
+        m = self.mesh
+        return Point(m.lons[row, col], m.lats[row, col], m.depths[row, col])
+
+    @property
+    def top_left(self):
+        return self._corner(0, 0)
+
+    @property
+    def top_right(self):
+        return self._corner(0, -1)
+
+    @property
+    def bottom_left(self):
+        return self._corner(-1, 0)
+
+    @property
+    def bottom_right(self):
+        return self._corner(-1, -1)
+
+def build_curved_surface(clon, clat, strike, dip, flen, width, ztor, maxz, spacing):
+    '''
+    Build a rectangular fault surface centred (in surface projection) on clon, clat.
+    Along strike: n_s points on the great circle through the centroid, so every
+    row stays at a constant depth below the curved surface.
+    Down dip: n_d points between the top edge (offset -xcorr, depth ztor) and
+    the bottom edge (offset +xcorr, depth maxz). End points are exact, so the
+    spacing is at most `spacing` in each direction.
+    '''
+    n_s = max(2, ceil(flen / spacing) + 1)
+    n_d = max(2, ceil(width / spacing) + 1)
+    # Ends of the centre line (surface projection of the mid-depth line)
+    e1_lon, e1_lat = geodetic.point_at(clon, clat, strike + 180., flen / 2.)
+    e2_lon, e2_lat = geodetic.point_at(clon, clat, strike, flen / 2.)
+    c_lons, c_lats, _ = geodetic.npoints_between(e1_lon, e1_lat, 0., e2_lon, e2_lat, 0., n_s)
+    xcorr = cos(radians(dip)) * 0.5 * width    # horizontal half-width
+    lons = np.empty((n_d, n_s))
+    lats = np.empty((n_d, n_s))
+    depths = np.empty((n_d, n_s))
+    for j, (lo, la) in enumerate(zip(c_lons, c_lats)):
+        # Top edge is up-dip (strike - 90), bottom edge down-dip (strike + 90),
+        # matching OpenQuake's convention that the fault dips to the right of strike.
+        t_lon, t_lat = geodetic.point_at(lo, la, strike - 90., xcorr)
+        b_lon, b_lat = geodetic.point_at(lo, la, strike + 90., xcorr)
+        lons[:, j], lats[:, j], depths[:, j] = geodetic.npoints_between(
+            t_lon, t_lat, ztor, b_lon, b_lat, maxz, n_d)
+    return CurvedFaultSurface(RectangularMesh(lons, lats, depths))
 
 def setFaultMeshSpacing(evconf, flen):
     '''
@@ -223,49 +277,43 @@ def createRuptures(evconf, calcconf):
             rups[mag][(centroid.latitude, centroid.longitude)] = [rctx, faultplane]
     return rups
 
-def adjustRCTXparams(rctx, seismogenic_depth, centroid_depth):
+def adjustRCTXparams(rctx, seismogenic_depth, centroid_depth, min_ztor=0.1):
     '''
-    Adjust the RCTX parameters so that depths are sensible
-    Use initial hypo depth as centroid depth unless width requires us to move it
-    Hypo depth empirically found to be at about 60% depth, but simpler to treat as 50% here
+    Place the rupture in depth so that it lies within [min_ztor, seismogenic_depth],
+    centred on centroid_depth where possible, narrowing the rupture if it is too wide.
+    The returned depths are consistent with the width: maxz - ztor == width * sin(dip).
     Args:
-    - rctx: the current rupture context
-    - seismogenic_depth: seismogenic_depth from configuration
-    - centroid_depth: centroid depth
+    - rctx: rupture context (dip, width set); ztor and possibly width are modified
+    - seismogenic_depth: maximum depth of rupture (km)
+    - centroid_depth: requested centroid depth (km)
+    - min_ztor: shallowest allowed top of rupture (km)
     Return:
-    - rctx: rupture context with modifications
-    - maxz: maximum depth
-    - offset: horizontal offset due to dip
-    - centroid_depth: updated centroid depth
+    - rctx: modified rupture context
+    - maxz: depth of the bottom edge (km)
+    - centroid_depth: centroid depth actually used (km)
     '''
-    diprad = radians(rctx.dip)
-    if rctx.width > seismogenic_depth * sin(diprad):
-        rctx.width = seismogenic_depth * sin(diprad)
-        rctx.ztor = 0.1
-        maxz = seismogenic_depth
-        centroid_depth = (maxz-rctx.ztor)/2.
-        logger.info(f'N.B. new centroid depth (too wide): {maxz/2.:.2f}')
-    elif centroid_depth < sin(diprad) * rctx.width * 0.5:
-        rctx.ztor = 0.1
-        maxz = sin(diprad) * rctx.width
-        if maxz > seismogenic_depth:
-            rctx.width = seismogenic_depth * sin(diprad)
-            maxz = seismogenic_depth
-        centroid_depth = (maxz-rctx.ztor)/2.
-        logger.info(f'N.B. new centroid depth (too shallow): {maxz/2.:.2f}')
-    elif centroid_depth + (sin(diprad) * rctx.width * 0.5) > seismogenic_depth:
-        maxz = seismogenic_depth
-        rctx.ztor = maxz - (sin(diprad) * rctx.width)
-        if rctx.ztor < 0.1:
-            rctx.width = seismogenic_depth * sin(diprad)
-            rctx.ztor = 0.1
-        centroid_depth = (maxz-rctx.ztor)/2.
-        logger.info(f'N.B. new centroid depth (too deep): {maxz/2.:.2f}')
+    if not 0. < rctx.dip <= 90.:
+        raise ValueError(f'dip must be in (0, 90], got {rctx.dip}')
+    sindip = sin(radians(rctx.dip))
+    maxfwidth = (seismogenic_depth - min_ztor) / sindip
+    if rctx.width > maxfwidth:
+        rctx.width = maxfwidth
+        logger.info(f'N.B. width capped at {maxfwidth:.2f} km (seismogenic depth {seismogenic_depth})')
+    vext = rctx.width * sindip                     # vertical extent of rupture
+    if centroid_depth - vext / 2. < min_ztor:      # too shallow (includes too wide)
+        rctx.ztor = min_ztor
+        reason = 'too shallow'
+    elif centroid_depth + vext / 2. > seismogenic_depth:
+        rctx.ztor = seismogenic_depth - vext       # too deep
+        reason = 'too deep'
     else:
-        offset = (sin(diprad) * rctx.width * 0.5)
-        rctx.ztor = centroid_depth - offset
-        maxz = centroid_depth + offset
-    return rctx, maxz, centroid_depth
+        rctx.ztor = centroid_depth - vext / 2.
+        reason = None
+    maxz = rctx.ztor + vext
+    new_centroid = (rctx.ztor + maxz) / 2.
+    if reason:
+        logger.info(f'N.B. new centroid depth ({reason}): {new_centroid:.2f} (requested {centroid_depth:.2f})')
+    return rctx, maxz, new_centroid
 
 def importRuptureContext(evconf):
     '''
@@ -388,6 +436,8 @@ def createSubFaultRuptureContexts(evconf, calcconf):
         centroid_depth = evconf['evloc']['hypo_depth']
         if centroid_depth is None:
             centroid_depth = getKaklamanosCentroidDepth(rctx)
+            rctx.hypo_depth = centroid_depth
+            evconf['evloc']['hypo_depth'] = centroid_depth
         rctx, maxz, centroid_depth = adjustRCTXparams(rctx, seismogenic_depth, centroid_depth)
 
         # Step through and create sub fault
@@ -444,13 +494,13 @@ def createRuptureContext(evconf, calcconf, flen = None):
     relation (from configuration file) are used to determine fault length and width. A seismogenic
     depth (from configuration file) is used to limit width and can modify centroid depth for
     large faults. To compute rupture plane corners from centroid, openquake geodetic functions
-    are used, but note that errors accumulate for large distances.
+    are used, but note that errors accumulate for large distances. 
     Args:
     - evconf: event configuration
     - calcconf: calculation configuration
     Return:
     - rctx: RuptureContext for rupture
-    - faultplane: PlanarSurface for rupture
+    - faultplane: CurvedFaultSurface for rupture
     '''
     seismogenic_depth = evconf['seisstruc']['seismogenic_depth']
     scalrel = getScalingRelation(calcconf)
@@ -460,47 +510,26 @@ def createRuptureContext(evconf, calcconf, flen = None):
     rctx.mag = evconf['mag']
     rctx.hypo_depth = evconf['evloc']['hypo_depth']
     centroid_depth = evconf['evloc']['hypo_depth']
-    diprad = radians(rctx.dip)
     if centroid_depth is None:
         centroid_depth = getKaklamanosCentroidDepth(rctx)
+        rctx.hypo_depth = centroid_depth
+        evconf['evloc']['hypo_depth'] = centroid_depth
     if flen is None:
         flen = scalrel.get_median_length(rctx.mag, rctx.rake)
     fwid = scalrel.get_median_width(rctx.mag, rctx.rake)
     # Note that mag range extends width relation beyond validity, so fix assumes
     # len = wid when wid > len, i.e. aspect ratio 1.
-    if fwid > flen: 
-        rctx.width = flen
-    else:
-        rctx.width = fwid
-    farea = scalrel.get_median_area(rctx.mag, rctx.rake)
+    rctx.width = min(fwid, flen)   # aspect ratio at least 1, as before
     rctx, maxz, centroid_depth = adjustRCTXparams(rctx, seismogenic_depth, centroid_depth)
-    logger.info(f'Fault dimensions: {farea}, {flen}, {rctx.width}, {flen*rctx.width}, {flen/rctx.width}')
-
-    # Fault plane defined as 
-    # lat: -0.5 fault_len to +0.5 fault_len; 
-    # lon: -0.5 projected width to +0.5 projected width
-    # given centroid lat, lon
     rctx.strike = evconf['evmech']['strike']
-    e1_lon, e1_lat = geodetic.point_at(evconf['evloc']['centroid_lon'], 
-            evconf['evloc']['centroid_lat'], evconf['evmech']['strike'], flen/2.) 
-    e2_lon, e2_lat = geodetic.point_at(evconf['evloc']['centroid_lon'], 
-            evconf['evloc']['centroid_lat'], evconf['evmech']['strike']+180., flen/2.) 
-    xcorr = cos(diprad) * 0.5 * rctx.width
-    tl_lon, tl_lat = geodetic.point_at(e2_lon, e2_lat, evconf['evmech']['strike']+270., xcorr) 
-    tr_lon, tr_lat = geodetic.point_at(e1_lon, e1_lat, evconf['evmech']['strike']+270., xcorr) 
-    bl_lon, bl_lat = geodetic.point_at(e2_lon, e2_lat, evconf['evmech']['strike']+90., xcorr) 
-    br_lon, br_lat = geodetic.point_at(e1_lon, e1_lat, evconf['evmech']['strike']+90., xcorr) 
-    logger.info('Fault corners: (%.4f, %.4f) (%.4f, %.4f) (%.4f, %.4f) (%.4f, %.4f)' % 
-            (tl_lon, tl_lat, tr_lon, tr_lat, bl_lon, bl_lat, br_lon, br_lat))
-    faultplane = PlanarSurface(strike=evconf['evmech']['strike'], dip=rctx.dip, 
-            top_left=Point(depth=rctx.ztor, latitude=tl_lat, longitude=tl_lon),
-            top_right=Point(depth=rctx.ztor, latitude=tr_lat, longitude=tr_lon),
-            bottom_left=Point(depth=maxz, latitude=bl_lat, longitude=bl_lon),
-            bottom_right=Point(depth=maxz, latitude=br_lat, longitude=br_lon))
-    #fptest = PlanarSurface.from_hypocenter(Point(0., 0., rctx.hypo_depth), scalrel, rctx.mag, flen/rctx.width, 
-    #    evconf['evmech']['strike'], rctx.dip, rctx.rake, ztor=None)
-    logger.info(f'faultplane: {faultplane.get_surface_boundaries()}') 
-    #logger.info(f'fptest: {fptest.get_surface_boundaries()}') 
+
+    spacing = setFaultMeshSpacing(evconf, flen)
+    faultplane = build_curved_surface(
+        evconf['evloc']['centroid_lon'], evconf['evloc']['centroid_lat'],
+        rctx.strike, rctx.dip, flen, rctx.width, rctx.ztor, maxz, spacing)
+    logger.info(f'Curved rupture: L {flen:.3f} W {rctx.width:.3f} ztor {rctx.ztor:.2f} '
+                f'maxz {maxz:.2f} mesh {faultplane.mesh.shape} spacing <= {spacing:.3f} km')
+
     return [rctx], [faultplane]
 
 # --------------------------------------------------------------------------
@@ -514,7 +543,7 @@ def make_pga_lop(evconf, calcconf, rctx, faultplane, bPlots = False):
     - evconf: event configuration
     - calcconf: calculation configuration
     - rctx: RuptureContext for fault
-    - faultplane: PlanarSurface for fault
+    - faultplane: OQ fault classes for fault
     - bPlots: boolean to control plot generation
     Return:
     - dctx: DistanceContext for the list of points
@@ -581,7 +610,7 @@ def make_pga_pt(evconf, calcconf, rctx, faultplane, bPlots = False):
     - evconf: event configuration
     - calcconf: calculation configuration
     - rctx: RuptureContext for fault
-    - faultplane: PlanarSurface for fault
+    - faultplane: OQ fault classes for fault
     - bPlots: boolean to control plot generation
     Return:
     - dctx: DistanceContext for the list of points
@@ -674,7 +703,7 @@ def make_pga_grid(evconf, calcconf, rctx, faultplane, bPlots = False):
     - evconf: event configuration
     - calcconf: calculation configuration
     - rctx: RuptureContext for fault
-    - faultplane: PlanarSurface for fault
+    - faultplane: OQ fault classes for fault
     - bPlots: boolean to control plot generation
     Return:
     - dctx: DistanceContext for the list of points
@@ -753,7 +782,7 @@ def computeGM(gmpeconf, evconf, calcconf):
     - calcconf: calculation configuration
     Return:
     - gm: dictionary with magnitude as key and values: median PGA in log10(cm/s/s), 
-    - faultplane (PlanarSurface) object
+    - faultplane: OQ fault classes for fault
     '''
     rups = createRuptures(evconf, calcconf)
     template_sets = None
