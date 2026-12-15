@@ -1,0 +1,39 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      runslow:
+        description: 'Also run slow tests (full fault-specific example, ~5 min)'
+        type: boolean
+        default: false
+
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash -el {0}   # login shell so the conda env is activated
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: conda-incubator/setup-miniconda@v3
+        with:
+          environment-file: environment.yml
+          activate-environment: fdtempl
+          auto-activate-base: false
+
+      - name: Install test tools
+        run: pip install pytest pyflakes
+
+      - name: Run tests
+        run: |
+          if [ "${{ inputs.runslow }}" = "true" ]; then
+            pytest --runslow
+          else
+            pytest
+          fi

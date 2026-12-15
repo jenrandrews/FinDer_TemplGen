@@ -83,8 +83,6 @@ makeFinDerTemplate in setting up generic rupture parameters. Additionally set th
 
 An additional calculation option is available for points at given distances from a rupture by using ["pt"]["compute"] set to True in calc.conf. The array of Joyner-Boore distances (Rjb in km) are specified using ["pt"]["rjblogmin"], ["pt"]["rjblogmax"] and ["pt"]["rjblogstep"] in calc.conf, and other distance measures are assumed: Rx = Rjb and Ry0 = 0. A fixed vs30 is specified by ["pt"]["vs30"] in calc.conf.
 
-
-
 # Scaling Relations
 Currently available scaling relations:
  * Leonard2014_Interplate
@@ -93,7 +91,6 @@ Currently available scaling relations:
  * Strasser2010_Intraslab
  * Blaser2010
  * Skarlatoudis2016
-
 
 Other scaling relations used in ShakeMap/OQ have not been extended to have magnitude-length and magnitude-width relations. Note that rake information may be used to select the faulting style relation.
 
@@ -105,3 +102,32 @@ Configure ["evloc"]["hypo_depth"] in event.conf as the value to be used as centr
 
 # Rupinfo.tbl
 The rupinfo.tbl file that is optionally created is not needed by FinDer, but provides values for the input hypocentral depth and dip used, and for each magnitude it provides fault plane length, fault plane width, fault plane top depth and fault plane bottom depth.
+
+# Testing using GitHub Actions
+There is a pytest suite under tests/ and a GitHub Actions workflow at .github/workflows/tests.yml that runs on pushes to main and on pull requests. 
+
+Each test copies an _EXAMPLE folder into a temporary directory and runs the script there. It fails if:
+* the script errors or crashes;
+* the script logs an ERROR or CRITICAL message, even though it still exits with code 0;
+* an expected output file is missing or an unexpected one appears;
+* any output value differs from a committed baseline in tests/baselines/.
+
+| Test file	| What it runs |
+| --------- | ------------ |
+| test_makeFinDerTemplates.py	| The example as-is (10 templates plus rupinfo files). A second run uses dip 45° and asym: True, which exercises the xcorr/masklonind code you just fixed. That path works. |
+| test_makeEventData.py	| The grid config (3 templates) and the points config (3 data_ files, one line per station). |
+| test_makeFaultSpecificFinDerTemplates.py | The full example takes about 5.5 minutes, so by default this runs a reduced version: 10 km grid, M7.0–7.5, smaller sets. That takes about 40 s and still produces 4 template sets. The unmodified example only runs with --runslow. |
+| test_common.py | Every example config loads; rdConfig ignores comment lines and refuses a config containing code; each script starts with --help; a pyflakes check for undefined names. |
+
+Small output files are stored in the baselines value by value. Large template grids are stored as their header plus summary statistics.
+
+If a change to the outputs is intentional, run pytest --update-baselines and commit the updated JSON files.
+The workflow builds the conda environment from environment.yml, with esi-shakelib==1.0.8.
+
+On GitHub, you can start the slow run manually from the Actions tab.
+
+## To run locally:
+```
+conda run -n fdtempl python -m pytest              # standard suite, ~80 s
+conda run -n fdtempl python -m pytest --runslow    # also the full fault-specific example, ~6 min more
+```

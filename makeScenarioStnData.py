@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 
 import sys
-import time as time
+import time
 import argparse
 import numpy as np
 import shapely as shp
@@ -9,6 +9,9 @@ from math import log10
 import cartopy
 from shapely.prepared import prep
 from shapely.geometry import Point
+import matplotlib
+import matplotlib.pyplot as plt
+matplotlib.use('Agg')
 
 import wrapOQ as woq
 
@@ -16,8 +19,7 @@ import wrapOQ as woq
 if __name__ == "__main__":
     import logging.config
     from DEFLOG import DEFLOG
-    DEFLOG['handlers']['fileHandler']['filename'] = \
-            'makeScenarioStnData_%s.log' % time.strftime('%y%m%dT%H%M%S', time.gmtime(time.time()))
+    DEFLOG['handlers']['fileHandler']['filename'] = f'makeScenarioStnData_{time.strftime("%y%m%dT%H%M%S", time.gmtime(time.time()))}.log'
     logging.config.dictConfig(DEFLOG)
 
     # --------------------------------------------------------------------------
@@ -35,6 +37,16 @@ if __name__ == "__main__":
     gmpeconf = woq.rdConfig(args.gmpeconf)
     evconf = woq.rdConfig(args.evconf)
     calcconf = woq.rdConfig(args.calcconf)
+
+    if 'gmtype' in calcconf:
+        if calcconf['gmtype'] in ['PGA', 'PGV']:
+            imtstr = calcconf['gmtype'].upper()
+        else:
+            logging.critical(f'ground motion type {calcconf["gmtype"]} not supported')
+            exit(1)
+    else:
+        logging.warning('defaulting ground motion type to PGA')
+        imtstr = 'PGA'
 
     inStrikes = np.arange(0., 180., 15.).tolist()
     outStrikes = np.arange(0., 50., 15.).tolist()
@@ -63,7 +75,6 @@ if __name__ == "__main__":
     outNZ = [(x,y) for x,y,inpoly in zip(glons, glats, boolNZ) if not inpoly]
 
     ### JADEBUG
-    #import matplotlib.pyplot as plt
     #plt.scatter([x[0] for x in outNZ], [x[1] for x in outNZ])
     #plt.savefig('offshore.png')
     #exit()
@@ -83,39 +94,39 @@ if __name__ == "__main__":
     # Loop over epicenters
     ### symmetric: all strikes and inNZ locations
     ### asymmetric: restrict to relevant strikes and outNZ locations
-    for locs, strikes in zip([inNz, outNZ], [inStrikes, outStrikes]):
+    for locs, strikes in zip([inNZ, outNZ], [inStrikes, outStrikes]):
         for loc in locs: 
             epilat = loc[1]
             epilon = loc[0]
             evconf['evloc']['centroid_lat'] = epilat
             evconf['evloc']['centroid_lon'] = epilon
-            logging.info('Epicenter: %.6f %.6f' % (epilat, epilon))
+            logging.info(f'Epicenter: {epilat:.6f} {epilon:.6f}')
             # Loop over strikes
             for strike in strikes:
                 evconf['evmech']['strike'] = strike
                 gm, _, _ = woq.computeGM(gmpeconf, evconf, calcconf)
                 if gm is None:
-                    logging.fatal('computeGM failed')
+                    logging.critical('computeGM failed')
                     exit()
-                logging.info('Strike: %d' % strike)
+                istrike = int(strike)  # strike is a float; %d truncated it, :d would raise
+                logging.info(f'Strike: {istrike:d}')
                 for mag in gm:
                     for centroid_lat, centroid_lon in gm[mag]:
-                        logging.info('Mag: %.2f' % mag)
+                        logging.info(f'Mag: {mag:.2f}')
                         lmean_mgmpe, faultplane, rjb, _, _ = gm[mag][(centroid_lat, centroid_lon)]
                         maxpga = max(lmean_mgmpe)
-                        logging.info('Max PGA: %.4f' % maxpga)
+                        logging.info(f'Max PGA: {maxpga:.4f}')
                         if maxpga < log10(2.):
                             continue
-                        oname = 'data_0_%.2f_%.2f_%.2f_%03d' % (epilat, epilon, mag, strike)
+                        oname = f'data_0_{imtstr}_{epilat:.2f}_{epilon:.2f}_{mag:.2f}_{istrike:03d}'
                         fout = open(oname, 'w')
-                        fout.write('#  %.4f  %.4f  %.2f  %03d\n' % (epilat, epilon, mag, strike))
+                        fout.write(f'#  {epilat:.4f}  {epilon:.4f}  {mag:.2f}  {istrike:03d}\n')
                         for pga, lat, lon, stnn in zip(lmean_mgmpe, lats, lons, stnnames):
-        #                    fout.write('%.5f %.5f %s %.5f\n' % (lat, lon, stnn, pga))
-                            fout.write('%.5f %.5f %.5f\n' % (lat, lon, pga))
+        #                    fout.write(f'{lat:.5f} {lon:.5f} {stnn} {pga:.5f}\n')
+                            fout.write(f'{lat:.5f} {lon:.5f} {pga:.5f}\n')
                         fout.close()
                         # write data to file
                         if calcconf['plots']:
-                            import matplotlib.pyplot as plt
                             flat = []
                             flon = []
                             for x in [faultplane.top_left, faultplane.top_right, faultplane.bottom_right, 
@@ -126,6 +137,6 @@ if __name__ == "__main__":
                             plt.plot(flon, flat)
                             plt.scatter(epilon, epilat, marker='*', s=80)
                             plt.colorbar()
-                            plt.savefig('%s.png' % oname)
+                            plt.savefig(f'{oname}.png')
                             plt.close()
 

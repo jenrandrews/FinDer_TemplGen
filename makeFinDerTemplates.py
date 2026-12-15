@@ -1,34 +1,26 @@
 #!/usr/bin/env python
 
-import time as time
+import time
 import argparse
-import wrapOQ as woq
 import numpy as np
+import matplotlib
+import matplotlib.pyplot as plt
+matplotlib.use('Agg')
 from math import cos, radians
 
-def formatHeader(oname):
-    '''
-    Format the FinDer template header by replacing default output with FinDer specific format.
-    Operation done on file.
-    Args:
-        oname: template file name
-    '''
-    fin = open(oname, 'r')
-    text = fin.read()
-    text = text.replace('# ','')
-    text = text.replace('\n\n','\n')
-    fin.close()
-    fout = open(oname, 'w')
-    fout.write(text)
-    fout.close()
-    return
+import wrapOQ as woq
 
+def plot_template(arr, fname):
+    plt.imshow(arr, origin='lower')
+    plt.colorbar()
+    plt.savefig(fname)
+    plt.close()
+    return
 
 if __name__ == "__main__":
     import logging.config
     from DEFLOG import DEFLOG
-    DEFLOG['handlers']['fileHandler']['filename'] = \
-            'makeFinDerTemplates_%s.log' % time.strftime('%y%m%dT%H%M%S', time.gmtime(time.time()))
+    DEFLOG['handlers']['fileHandler']['filename'] = f'makeFinDerTemplates_{time.strftime("%y%m%dT%H%M%S", time.gmtime(time.time()))}.log'
     logging.config.dictConfig(DEFLOG)
 
     # --------------------------------------------------------------------------
@@ -47,62 +39,60 @@ if __name__ == "__main__":
     evconf = woq.rdConfig(args.evconf)
     calcconf = woq.rdConfig(args.calcconf)
 
+    if 'gmtype' in calcconf:
+        if calcconf['gmtype'] in ['PGA', 'PGV']:
+            imtstr = calcconf['gmtype'].upper()
+        else:
+            logging.critical(f'ground motion type {calcconf["gmtype"]} not supported')
+            exit(1)
+    else:
+        logging.warning('defaulting ground motion type to PGA')
+        imtstr = 'PGA'
+
     gm, _, _ = woq.computeGM(gmpeconf, evconf, calcconf)
     if gm is None:
-        logging.fatal('computeGM failed')
-        exit()
+        logging.critical('computeGM failed')
+        exit(1)
 
     dkm = calcconf['grid']['griddkm']
-    if 'rupinfo' in calcconf and calcconf['rupinfo']:
+    bRupinfo = bool(calcconf.get('rupinfo'))
+
+    if bRupinfo:
         fout = open('rupinfo.tbl', 'w')
-        fout.write('Depth: {:.1f} Dip: {:.1f}\n'.format(evconf['evloc']['hypo_depth'], 
-            evconf['evmech']['dip']))
+        fout.write(f"Depth: {evconf['evloc']['hypo_depth']:.1f} Dip: {evconf['evmech']['dip']:.1f}\n")
         fout2 = open('template_info.txt', 'w')
     for mag in gm:
         for (centroid_lat, centroid_lon) in gm[mag]:
             lmean_mgmpe, faultplane, rjb, _, _ = gm[mag][(centroid_lat, centroid_lon)]
             flen = faultplane.get_area()/faultplane.get_width()
-            oname = 'template_L%.6f_Azi0.txt' % flen
-            if 'rupinfo' in calcconf and calcconf['rupinfo']:
-                fout.write('{:.1f} {:.4f} {:.4f} {:.2f} {:.2f}\n'.format(
-                    mag, 
-                    flen, 
-                    faultplane.get_width(), 
-                    min(faultplane.top_left.depth, faultplane.top_right.depth), 
-                    max(faultplane.bottom_left.depth, faultplane.bottom_right.depth)))
-                fout2.write('{:.6f} {} {:.1f}\n'.format(flen, oname, mag))
-            hstr = '%d %d\n%f %d %.1f\n' % (lmean_mgmpe.shape[1], lmean_mgmpe.shape[0], flen, 0, dkm)
-            woq.np.savetxt(oname, lmean_mgmpe, fmt='%.6e', header=hstr)
-            formatHeader(oname)
+            oname = f'template_{imtstr}_L{flen:.6f}_Azi0.txt'
+            if bRupinfo:
+                ztop = min(faultplane.top_left.depth, faultplane.top_right.depth)
+                zbot = max(faultplane.bottom_left.depth, faultplane.bottom_right.depth)
+                fout.write(f'{mag:.1f} {flen:.4f} {faultplane.get_width():.4f} {ztop:.2f} {zbot:.2f}\n')
+                fout2.write(f'{flen:.6f} {oname} {mag:.1f}\n')
+            hstr = f'{lmean_mgmpe.shape[1]:d} {lmean_mgmpe.shape[0]:d}\n{flen:f} 0 {dkm:.1f}'
+            np.savetxt(oname, lmean_mgmpe, fmt='%.6e', header=hstr, comments='')
 
             if calcconf['plots']:
-                import matplotlib.pyplot as plt
-                plt.imshow(lmean_mgmpe)
-                plt.colorbar()
-                plt.savefig('templ_M%.1f.png' % mag)
-                plt.close()
+                plot_template(lmean_mgmpe, f'templ_{imtstr}_M{mag:.1f}.png')
 
             if calcconf['grid']['asym']:
-                oname = 'template_L%.6f_Azi0_asym.txt' % flen
-                hstr = '%d %d\n%f %d %.1f\n' % (lmean_mgmpe.shape[1], lmean_mgmpe.shape[0], flen, 0, dkm)
+                oname = f'template_{imtstr}_L{flen:.6f}_Azi0_asym.txt'
                 xcorr = 0.
                 if evconf['evmech']['dip'] != 90.:
                     xcorr = cos(radians(evconf['evmech']['dip'])) * faultplane.get_width()
+                xcorr = abs(xcorr)
                 if xcorr < 1e-3: # Ignore corrections smaller than 1m
                     xcorr = 0.
-                xcorr = abs(xcorr)
-                masklonind = woq.floor(lmean_mgmpe.shape[1]/2) - round(xcorr/dkm)
+                masklonind = np.floor(lmean_mgmpe.shape[1]/2).astype(int) - round(xcorr/dkm)
                 lmean_mgmpe[:,:masklonind] = -2.0
-                woq.np.savetxt(oname, lmean_mgmpe, fmt='%.6e', header=hstr)
-                formatHeader(oname)
+                np.savetxt(oname, lmean_mgmpe, fmt='%.6e', header=hstr, comments='')
 
                 if calcconf['plots']:
-                    import matplotlib.pyplot as plt
-                    plt.imshow(lmean_mgmpe)
-                    plt.colorbar()
-                    plt.savefig('templ_M%.1f_asym.png' % mag)
-                    plt.close()
-    if 'rupinfo' in calcconf and calcconf['rupinfo']:
+                    plot_template(lmean_mgmpe, f'templ_{imtstr}_M{mag:.1f}_asym.png')
+
+    if bRupinfo:
         fout.close()
         fout2.close()
 

@@ -5,6 +5,7 @@ import copy
 import os
 import sys
 import logging
+import ast
 from math import log10, sqrt, exp, floor, sin, cos, tan, radians, ceil, atan, degrees, prod
 import numpy as np
 
@@ -47,31 +48,23 @@ logger = logging.getLogger(__name__)
 def rdConfig(fname):
     '''
     Reads a configuration file into a python dictionary.
-    Configuration file format expected (json) so that 'eval' works.
+    Configuration file format expected (json).
     Lines beginning with # are ignored.
     Args:
     - fname: filename
     Return:
     - Dictionary with contents of configuration file
     '''
-    fin = open(fname, 'r')
-    text = fin.read()
-    ntext = ''
-    fin.close()
-    for l in text.split('\n'):
-        l = l.rstrip().lstrip()
-        if l.startswith('#'):
-            continue
-        ntext += l
-    ddict = eval(ntext)
-    return ddict
+    with open(fname) as fin:
+        lines = [l.strip() for l in fin if not l.lstrip().startswith('#')]
+    return ast.literal_eval(''.join(lines))
 
 def rdPoints(calcconf):
     '''
     Read points file
     '''
     if not os.path.isfile(calcconf['points']['points_file']):
-        logging.warn(f'Specified points file {calcconf["points"]["points_file"]} is not found')
+        logging.warning(f'Specified points file {calcconf["points"]["points_file"]} is not found')
         return None, None, None
     lats = []
     lons = []
@@ -106,7 +99,7 @@ def createSiteContext(shape, vs30):
         if isinstance(vs30, list):
             vs30 = np.array(vs30)
         if vs30.shape != shape:
-            logging.fatal('sites shape and vs30 array are different sizes')
+            logging.critical('sites shape and vs30 array are different sizes')
             return None
         sctx.vs30 = vs30
     sctx.vs30measured = np.full(shape, False, dtype="bool")
@@ -137,7 +130,7 @@ def setFaultMeshSpacing(evconf, flen):
     logging.info(f'Fault mesh spacing set to: {fmesh} km')
     if flen/fmesh < 3.:
         fmesh = flen/3.
-        logging.warn(f'Resetting fault mesh spacing to finer value: {fmesh} km')
+        logging.warning(f'Resetting fault mesh spacing to finer value: {fmesh} km')
     return fmesh
 
 def getScalingRelation(conf):
@@ -251,7 +244,7 @@ def adjustRCTXparams(rctx, seismogenic_depth, centroid_depth):
         rctx.ztor = 0.1
         maxz = seismogenic_depth
         centroid_depth = (maxz-rctx.ztor)/2.
-        logger.info('N.B. new centroid depth (too wide): %.2f' % (maxz/2.)) 
+        logger.info(f'N.B. new centroid depth (too wide): {maxz/2.:.2f}')
     elif centroid_depth < sin(diprad) * rctx.width * 0.5:
         rctx.ztor = 0.1
         maxz = sin(diprad) * rctx.width
@@ -259,7 +252,7 @@ def adjustRCTXparams(rctx, seismogenic_depth, centroid_depth):
             rctx.width = seismogenic_depth * sin(diprad)
             maxz = seismogenic_depth
         centroid_depth = (maxz-rctx.ztor)/2.
-        logger.info('N.B. new centroid depth (too shallow): %.2f' % (maxz/2.)) 
+        logger.info(f'N.B. new centroid depth (too shallow): {maxz/2.:.2f}')
     elif centroid_depth + (sin(diprad) * rctx.width * 0.5) > seismogenic_depth:
         maxz = seismogenic_depth
         rctx.ztor = maxz - (sin(diprad) * rctx.width)
@@ -267,7 +260,7 @@ def adjustRCTXparams(rctx, seismogenic_depth, centroid_depth):
             rctx.width = seismogenic_depth * sin(diprad)
             rctx.ztor = 0.1
         centroid_depth = (maxz-rctx.ztor)/2.
-        logger.info('N.B. new centroid depth (too deep): %.2f' % (maxz/2.)) 
+        logger.info(f'N.B. new centroid depth (too deep): {maxz/2.:.2f}')
     else:
         offset = (sin(diprad) * rctx.width * 0.5)
         rctx.ztor = centroid_depth - offset
@@ -285,7 +278,7 @@ def importRuptureContext(evconf):
     '''
     from json import JSONDecoder
     if not os.path.isfile(evconf['evmech']['geometry']):
-        logging.warn(f'Specified geometry file {evconf["evmech"]["geometry"]} is not found')
+        logging.warning(f'Specified geometry file {evconf["evmech"]["geometry"]} is not found')
         return None, None, None
     with open(evconf['evmech']['geometry'], 'r') as fin:
         rup = JSONDecoder().decode(fin.read())
@@ -335,7 +328,7 @@ def createSubFaultRuptureContexts(evconf, calcconf):
     - lists, RuptureContexts and faultplanes
     '''
     if not os.path.isfile(evconf['evmech']['geometry']):
-        logging.warn(f'Specified geometry file {evconf["evmech"]["geometry"]} is not found')
+        logging.warning(f'Specified geometry file {evconf["evmech"]["geometry"]} is not found')
         return None, None
 
     import shapely as shp
@@ -576,7 +569,7 @@ def make_pga_lop(evconf, calcconf, rctx, faultplane, bPlots = False):
             plt.scatter(evconf['evloc']['centroid_lon'], evconf['evloc']['centroid_lat'], marker='*', s=80)
             plt.plot(flon, flat)
             plt.colorbar(cb)
-            plt.savefig('%s_M%.1f_Azi%d.png' % (lbl, evconf['mag'], rctx.strike))
+            plt.savefig(f"{lbl}_M{evconf['mag']:.1f}_Azi{int(rctx.strike):d}.png")
             plt.close()
     return dctx, sctx
 
@@ -655,8 +648,8 @@ def make_mesh(evconf, calcconf, faultplane):
     clat = bb.south + ((bb.north - bb.south) / 2.)
     xlim = geodetic.distance(clon, clat, 0., bb.east, clat, 0.) + maxdist
     ylim = geodetic.distance(clon, clat, 0., clon, bb.north, 0.) + maxdist
-    logger.info(r'Mag %.1f  Max dist %.4f Rup len %.4f Rup wid %.4f xlim %.4f ylim %.4f ztor %.2f' % \
-        (evconf['mag'], maxdist, flen, fwid, xlim, ylim, faultplane.get_top_edge_depth()))
+    logger.info(f"Mag {evconf['mag']:.1f}  Max dist {maxdist:.4f} Rup len {flen:.4f} Rup wid {fwid:.4f} "
+                f"xlim {xlim:.4f} ylim {ylim:.4f} ztor {faultplane.get_top_edge_depth():.2f}")
     dkm = calcconf['grid']['griddkm']
     nx = ceil(xlim/dkm)
     xdist = nx*dkm
@@ -719,7 +712,7 @@ def make_pga_grid(evconf, calcconf, rctx, faultplane, bPlots = False):
         for v, lbl in zip([rrup, rjb, rx, ry0, rhypo], ['rrup', 'rjb', 'rx', 'ry0', 'rhypo']):
             cb = plt.imshow(v, origin='lower')
             plt.colorbar(cb)
-            plt.savefig('%s_M%.1f.png' % (lbl, evconf['mag']))
+            plt.savefig(f"{lbl}_M{evconf['mag']:.1f}.png")
             plt.close()
     return dctx, nr, nc
 

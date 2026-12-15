@@ -1,0 +1,86 @@
+{
+ "makeEventData_EXAMPLE/alpine_fault_rupture_json/data_0_first_PGA_-44.1793_168.5374_4.50_160": {
+  "header": [
+   [
+    "#",
+    -44.1793,
+    168.5374,
+    4.5,
+    160.0
+   ],
+   [
+    -43.90244,
+    171.74756,
+    -1.02547,
+    258.31
+   ]
+  ],
+  "kind": "summary",
+  "stats": {
+   "abs_sum": 277045.17590000003,
+   "max": 1105.16,
+   "mean": 173.6994393502825,
+   "min": -46.83181,
+   "n_lines": 356,
+   "n_nonnumeric": 0,
+   "n_values": 1416,
+   "std": 276.31407917806536
+  }
+ },
+ "makeEventData_EXAMPLE/alpine_fault_rupture_json/data_0_last_PGA_-44.1793_168.5374_8.19_056": {
+  "header": [
+   [
+    "#",
+    -44.1793,
+    168.5374,
+    8.19,
+    56.0
+   ],
+   [
+    -43.90244,
+    171.74756,
+    1.934,
+    107.44
+   ]
+  ],
+  "kind": "summary",
+  "stats": {
+   "abs_sum": 185367.93209,
+   "max": 832.81,
+   "mean": 110.17767980932206,
+   "min": -46.83181,
+   "n_lines": 356,
+   "n_nonnumeric": 0,
+   "n_values": 1416,
+   "std": 178.3856398226351
+  }
+ },
+ "makeEventData_EXAMPLE/alpine_fault_rupture_json/data_0_mid_PGA_-44.1793_168.5374_7.83_056": {
+  "header": [
+   [
+    "#",
+    -44.1793,
+    168.5374,
+    7.83,
+    56.0
+   ],
+   [
+    -43.90244,
+    171.74756,
+    1.70065,
+    131.2
+   ]
+  ],
+  "kind": "summary",
+  "stats": {
+   "abs_sum": 228421.74570000003,
+   "max": 966.71,
+   "mean": 140.50730860169492,
+   "min": -46.83181,
+   "n_lines": 356,
+   "n_nonnumeric": 0,
+   "n_values": 1416,
+   "std": 225.65095967297094
+  }
+ }
+}

@@ -1,3 +1,9 @@
+# Generated files
+*.log
+template*.txt
+rupinfo.tbl
+template_info.txt
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[cod]
@@ -127,3 +133,6 @@ dmypy.json
 
 # Pyre type checker
 .pyre/
+
+# Claude
+.claude/

@@ -1,33 +1,34 @@
 #!/usr/bin/env python
 
-import time as time
+import time
 import argparse
+import matplotlib
+import matplotlib.pyplot as plt
+matplotlib.use('Agg')
+
 import wrapOQ as woq
 
-def formatHeader(oname):
-    '''
-    Format the FinDer template header by replacing default output with FinDer specific format.
-    Operation done on file.
-    Args:
-        oname: template file name
-    '''
-    fin = open(oname, 'r')
-    text = fin.read()
-    text = text.replace('# ','')
-    text = text.replace('\n\n','\n')
-    fin.close()
-    fout = open(oname, 'w')
-    fout.write(text)
-    fout.close()
+def plot_template(arr, fname):
+    plt.imshow(arr, origin='lower')
+    plt.colorbar()
+    plt.savefig(fname)
+    plt.close()
     return
 
-
 def writeSetFile(calcconf, name, minflen, maxflen, minmag, maxmag, coords):
+    if 'gmtype' in calcconf:
+        if calcconf['gmtype'] in ['PGA', 'PGV']:
+            imtstr = calcconf['gmtype'].upper()
+        else:
+            logging.critical(f'ground motion type {calcconf["gmtype"]} not supported')
+            exit(1)
+    else:
+        logging.warning('defaulting ground motion type to PGA')
+        imtstr = 'PGA'
     poly = woq.createCentroidPolygon(calcconf, coords)
     npstr = len(poly.exterior.coords)
     pstr = ' '.join([f'{p[1]:.6f},{p[0]:.6f}' for p in poly.exterior.coords])
     if False:
-        import matplotlib.pyplot as plt
         plt.figure()
         plt.scatter([p[0] for p in coords], [p[1] for p in coords], marker='x', c='r')
         plt.plot([p[0] for p in poly.exterior.coords], [p[1] for p in poly.exterior.coords], c='b')
@@ -35,7 +36,7 @@ def writeSetFile(calcconf, name, minflen, maxflen, minmag, maxmag, coords):
     fout = open(f"{name}.txt", 'w')
     fout.write(f"TEMPLATE_SET_NAME   {name}\n")
     fout.write("TEMPLATE_TYPE       SPECIFIC\n")
-    fout.write(f"TEMPLATE_DIRECTORY  conf/Templates_PGA_{name}\n")
+    fout.write(f"TEMPLATE_DIRECTORY  conf/Templates_{imtstr}_{name}\n")
     fout.write(f"D_KM                {calcconf['grid']['griddkm']:.1f}\n")
     fout.write("LATITUDE_FILE       latitude.dat\n")
     fout.write("LONGITUDE_FILE      longitude.dat\n")
@@ -55,8 +56,7 @@ if __name__ == "__main__":
     import os
     import logging.config
     from DEFLOG import DEFLOG
-    DEFLOG['handlers']['fileHandler']['filename'] = \
-            'makeFaultSpecificFinDerTemplates_%s.log' % time.strftime('%y%m%dT%H%M%S', time.gmtime(time.time()))
+    DEFLOG['handlers']['fileHandler']['filename'] = f'makeFaultSpecificFinDerTemplates_{time.strftime("%y%m%dT%H%M%S", time.gmtime(time.time()))}.log'
     logging.config.dictConfig(DEFLOG)
     logger = logging.getLogger(__name__)
 
@@ -76,24 +76,33 @@ if __name__ == "__main__":
     evconf = woq.rdConfig(args.evconf)
     calcconf = woq.rdConfig(args.calcconf)
 
+    if 'gmtype' in calcconf:
+        if calcconf['gmtype'] in ['PGA', 'PGV']:
+            imtstr = calcconf['gmtype'].upper()
+        else:
+            logger.critical(f'ground motion type {calcconf["gmtype"]} not supported')
+            exit(1)
+    else:
+        logger.warning('defaulting ground motion type to PGA')
+        imtstr = 'PGA'
+
     if not os.path.isfile(evconf['evmech']['geometry']):
-        logging.fatal(f'Specified geometry file {evconf["evmech"]["geometry"]} is not found')
+        logging.critical(f'Specified geometry file {evconf["evmech"]["geometry"]} is not found')
         exit()
 
     gm, _, templ_sets = woq.computeGM(gmpeconf, evconf, calcconf)
     if gm is None:
-        logging.fatal('computeGM failed')
+        logging.critical('computeGM failed')
         exit()
     for tset in sorted(templ_sets):
-        odir = '_'.join(['Templates', 'PGA', calcconf['fault-specific']['name'], str(tset)])
+        odir = '_'.join(['Templates', imtstr, calcconf['fault-specific']['name'], str(tset)])
         if not os.path.isdir(odir):
             os.mkdir(odir)
 
         dkm = calcconf['grid']['griddkm']
         if 'rupinfo' in calcconf and calcconf['rupinfo']:
             fout = open(os.path.join(odir, 'rupinfo.tbl'), 'w')
-            fout.write('Depth: {:.1f} Dip: {:.1f}\n'.format(evconf['evloc']['hypo_depth'], 
-                evconf['evmech']['dip']))
+            fout.write(f"Depth: {evconf['evloc']['hypo_depth']:.1f} Dip: {evconf['evmech']['dip']:.1f}\n")
             fout2 = open(os.path.join(odir, 'template_info.txt'), 'w')
             with open(os.path.join(odir, 'latitude.dat'), 'w') as fout3:
                 for lat in sorted(set(templ_sets[tset]['mesh'].lats)):
@@ -111,17 +120,12 @@ if __name__ == "__main__":
                     minflen = flen
                 if maxflen is None or flen > maxflen:
                     maxflen = flen
-                oname = f'template_L{flen:.6f}_W{fwid:.4f}_{centroid_lat:.4f}_{centroid_lon:.4f}.txt'
-                hstr = '{:d} {:d}\n{:f} {:d} {:.1f}\n'.format(lmean_mgmpe.shape[1], lmean_mgmpe.shape[0], flen, 0, dkm)
-                woq.np.savetxt(os.path.join(odir, oname), lmean_mgmpe, fmt='%.6e', header=hstr)
-                formatHeader(os.path.join(odir, oname))
+                oname = f'template_{imtstr}_L{flen:.6f}_W{fwid:.4f}_{centroid_lat:.4f}_{centroid_lon:.4f}.txt'
+                hstr = f'{lmean_mgmpe.shape[1]:d} {lmean_mgmpe.shape[0]:d}\n{flen:f} 0 {dkm:.1f}'
+                woq.np.savetxt(os.path.join(odir, oname), lmean_mgmpe, fmt='%.6e', header=hstr, comments='')
 
                 if calcconf['plots']:
-                    import matplotlib.pyplot as plt
-                    plt.imshow(lmean_mgmpe, origin='lower')
-                    plt.colorbar()
-                    plt.savefig(f'templ_M{mag:.1f}_{centroid_lat:.4f}_{centroid_lon:.4f}.png')
-                    plt.close()
+                    plot_template(lmean_mgmpe, f'templ_{imtstr}_M{mag:.1f}_{centroid_lat:.4f}_{centroid_lon:.4f}.png')
 
                 ## Write out rupture_* files
                 onamer = f'rupture_L{flen:.6f}_W{fwid:.4f}_{centroid_lat:.4f}_{centroid_lon:.4f}.txt'
@@ -135,15 +139,10 @@ if __name__ == "__main__":
                     foutr.write(f'{top.text[1]} {top.text[0]} {top.text[2]}\n')
 
                 if 'rupinfo' in calcconf and calcconf['rupinfo']:
-                    fout.write('{:.1f} {:.4f} {:.4f} {:.2f} {:.2f}\n'.format(
-                        mag, 
-                        flen, 
-                        faultplane.get_width(), 
-                        min([top.text[i*3+2] for i in range(len(top.text)//3)]),
-                        min([bottom.text[i*3+2] for i in range(len(bottom.text)//3)])))
-                    fout2.write('{:.6f} {:.6f} {:.6f} {:.6f} {:.1f} {} {}\n'.format(
-                        flen, fwid, centroid_lat, centroid_lon, mag, oname, onamer
-                        ))
+                    ztop = min([top.text[i*3+2] for i in range(len(top.text)//3)])
+                    zbot = min([bottom.text[i*3+2] for i in range(len(bottom.text)//3)])
+                    fout.write(f'{mag:.1f} {flen:.4f} {faultplane.get_width():.4f} {ztop:.2f} {zbot:.2f}\n')
+                    fout2.write(f'{flen:.6f} {fwid:.6f} {centroid_lat:.6f} {centroid_lon:.6f} {mag:.1f} {oname} {onamer}\n')
         if 'rupinfo' in calcconf and calcconf['rupinfo']:
             fout.close()
             fout2.close()
