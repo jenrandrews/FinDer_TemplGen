@@ -349,7 +349,24 @@ def importRuptureContext(evconf):
             edges=[Line(topedge), Line(bottomedge)],
             mesh_spacing=fmesh)
     rctx = RuptureContext()
-    rctx.strike = faultplane.get_strike()
+    if abs(evconf['evmech']['dip'] - 90.) < 0.01:
+        rctx.strike = faultplane.get_strike()
+        dx = topedge[-1].x - topedge[0].x
+        dy = topedge[-1].y - topedge[0].y
+        theta = degrees(atan(dx/dy)) # strike
+        if topedge[0].y > topedge[-1].y:
+            approx_strike = 180. + theta
+        elif topedge[0].x > topedge[-1].x:
+            approx_strike = 360. + theta
+        else:
+            approx_strike = theta
+        if abs(rctx.strike - approx_strike) > 90.:
+            if rctx.strike > 180.:
+                rctx.strike -= 180.
+            else:
+                rctx.strike += 180.
+    else:
+        rctx.strike = faultplane.get_strike()
     evconf['evmech']['strike'] = rctx.strike
     rctx.rake = evconf['evmech']['rake']
     rctx.dip = evconf['evmech']['dip']
@@ -449,7 +466,7 @@ def createSubFaultRuptureContexts(evconf, calcconf):
         else:
             dx = sbf.coords[-1][0] - sbf.coords[0][0]
             dy = sbf.coords[-1][1] - sbf.coords[0][1]
-            theta = degrees(atan(dx/dy))
+            theta = degrees(atan(dx/dy)) # strike
             if sbf.coords[0][1] > sbf.coords[-1][1]:
                 approx_strike = 180. + theta
             elif sbf.coords[0][0] > sbf.coords[-1][0]:
