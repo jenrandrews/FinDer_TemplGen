@@ -56,7 +56,6 @@ if __name__ == "__main__":
 
     dkm = calcconf['grid']['griddkm']
     bRupinfo = bool(calcconf.get('rupinfo'))
-
     if bRupinfo:
         fout = open('rupinfo.tbl', 'w')
         fout.write(f"Depth: {evconf['evloc']['hypo_depth']:.1f} Dip: {evconf['evmech']['dip']:.1f}\n")
@@ -69,13 +68,13 @@ if __name__ == "__main__":
             if bRupinfo:
                 ztop = min(faultplane.top_left.depth, faultplane.top_right.depth)
                 zbot = max(faultplane.bottom_left.depth, faultplane.bottom_right.depth)
-                fout.write(f'{mag:.1f} {flen:.4f} {faultplane.get_width():.4f} {ztop:.2f} {zbot:.2f}\n')
-                fout2.write(f'{flen:.6f} {oname} {mag:.1f}\n')
+                fout.write(f'{mag:.3f} {flen:.4f} {faultplane.get_width():.4f} {ztop:.2f} {zbot:.2f}\n')
+                fout2.write(f'{flen:.6f} {oname} {mag:.3f}\n')
             hstr = f'{lmean_mgmpe.shape[1]:d} {lmean_mgmpe.shape[0]:d}\n{flen:f} 0 {dkm:.1f}'
             np.savetxt(oname, lmean_mgmpe, fmt='%.6e', header=hstr, comments='')
 
             if calcconf['plots']:
-                plot_template(lmean_mgmpe, f'templ_{imtstr}_M{mag:.1f}.png')
+                plot_template(lmean_mgmpe, f'templ_{imtstr}_M{mag:.3f}.png')
 
             if calcconf['grid']['asym']:
                 oname = f'template_{imtstr}_L{flen:.6f}_Azi0_asym.txt'
@@ -90,7 +89,7 @@ if __name__ == "__main__":
                 np.savetxt(oname, lmean_mgmpe, fmt='%.6e', header=hstr, comments='')
 
                 if calcconf['plots']:
-                    plot_template(lmean_mgmpe, f'templ_{imtstr}_M{mag:.1f}_asym.png')
+                    plot_template(lmean_mgmpe, f'templ_{imtstr}_M{mag:.3f}_asym.png')
 
     if bRupinfo:
         fout.close()

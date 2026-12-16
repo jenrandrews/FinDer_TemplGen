@@ -42,8 +42,8 @@ def writeSetFile(calcconf, name, minflen, maxflen, minmag, maxmag, coords):
     fout.write("LONGITUDE_FILE      longitude.dat\n")
     fout.write(f"MIN_LENGTH          {minflen-1:.0f}\n")
     fout.write(f"MAX_LENGTH          {maxflen+1:.0f}\n")
-    fout.write(f"MIN_MAG             {minmag-0.5:.1f}\n")
-    fout.write(f"MAX_MAG             {maxmag:.1f}\n")
+    fout.write(f"MIN_MAG             {minmag-0.5:.3f}\n")
+    fout.write(f"MAX_MAG             {maxmag:.3f}\n")
     fout.write("FAST_MAG_RANGE      1.0\n")
     fout.write("FAST_LATLON_RANGE   1.0\n")
     fout.write("TEMPLATE_INFO_FILE  template_info.txt\n")
@@ -125,7 +125,7 @@ if __name__ == "__main__":
                 woq.np.savetxt(os.path.join(odir, oname), lmean_mgmpe, fmt='%.6e', header=hstr, comments='')
 
                 if calcconf['plots']:
-                    plot_template(lmean_mgmpe, f'templ_{imtstr}_M{mag:.1f}_{centroid_lat:.4f}_{centroid_lon:.4f}.png')
+                    plot_template(lmean_mgmpe, f'templ_{imtstr}_M{mag:.3f}_{centroid_lat:.4f}_{centroid_lon:.4f}.png')
 
                 ## Write out rupture_* files
                 onamer = f'rupture_L{flen:.6f}_W{fwid:.4f}_{centroid_lat:.4f}_{centroid_lon:.4f}.txt'
@@ -141,8 +141,8 @@ if __name__ == "__main__":
                 if 'rupinfo' in calcconf and calcconf['rupinfo']:
                     ztop = min([top.text[i*3+2] for i in range(len(top.text)//3)])
                     zbot = min([bottom.text[i*3+2] for i in range(len(bottom.text)//3)])
-                    fout.write(f'{mag:.1f} {flen:.4f} {faultplane.get_width():.4f} {ztop:.2f} {zbot:.2f}\n')
-                    fout2.write(f'{flen:.6f} {fwid:.6f} {centroid_lat:.6f} {centroid_lon:.6f} {mag:.1f} {oname} {onamer}\n')
+                    fout.write(f'{mag:.3f} {flen:.4f} {faultplane.get_width():.4f} {ztop:.2f} {zbot:.2f}\n')
+                    fout2.write(f'{flen:.6f} {fwid:.6f} {centroid_lat:.6f} {centroid_lon:.6f} {mag:.3f} {oname} {onamer}\n')
         if 'rupinfo' in calcconf and calcconf['rupinfo']:
             fout.close()
             fout2.close()

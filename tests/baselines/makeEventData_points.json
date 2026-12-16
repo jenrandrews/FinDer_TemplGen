@@ -1,5 +1,5 @@
 {
- "makeEventData_EXAMPLE/alpine_fault_rupture_json/data_0_first_PGA_-44.1793_168.5374_4.50_160": {
+ "makeEventData_EXAMPLE/alpine_fault_rupture_json/data_0_first_PGA_-44.1793_168.5374_4.500_160": {
   "header": [
    [
     "#",
@@ -27,13 +27,13 @@
    "std": 276.31407917806536
   }
  },
- "makeEventData_EXAMPLE/alpine_fault_rupture_json/data_0_last_PGA_-44.1793_168.5374_8.19_056": {
+ "makeEventData_EXAMPLE/alpine_fault_rupture_json/data_0_last_PGA_-44.1793_168.5374_8.186_056": {
   "header": [
    [
     "#",
     -44.1793,
     168.5374,
-    8.19,
+    8.186,
     56.0
    ],
    [
@@ -55,13 +55,13 @@
    "std": 178.3856398226351
   }
  },
- "makeEventData_EXAMPLE/alpine_fault_rupture_json/data_0_mid_PGA_-44.1793_168.5374_7.83_056": {
+ "makeEventData_EXAMPLE/alpine_fault_rupture_json/data_0_mid_PGA_-44.1793_168.5374_7.825_056": {
   "header": [
    [
     "#",
     -44.1793,
     168.5374,
-    7.83,
+    7.825,
     56.0
    ],
    [

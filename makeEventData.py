@@ -62,8 +62,10 @@ if __name__ == "__main__":
         logging.error(f'Rupture geometry {rdir} is incorrectly specified')
         exit()
 
-    if 'grid' in calcconf and calcconf['grid']['compute']:
-        if 'rupinfo' in calcconf and calcconf['rupinfo']:
+    bGrid = calcconf.get('grid', {}).get('compute', False)
+    bRupinfo = bool(calcconf.get('rupinfo'))
+    if bGrid:
+        if bRupinfo:
             fout = open('rupinfo.tbl', 'w')
             fout.write(f"Depth: {evconf['evloc']['hypo_depth']:.1f} Dip: {evconf['evmech']['dip']:.1f}\n")
             fout2 = open('template_info.txt', 'w')
@@ -91,28 +93,26 @@ if __name__ == "__main__":
         # --------------------------------------------------------------------------
         # Write out data
         # --------------------------------------------------------------------------
-        if 'points' in calcconf and calcconf['points']['compute']:
-            fin = open(calcconf['points']['points_file'], 'r')
+        if calcconf.get('points', {}).get('compute', False):
             lats = []
             lons = []
             stnnames = []
-            for l in fin:
-                fs = l.split()
-                lons.append(float(fs[1]))
-                lats.append(float(fs[0]))
-                stnnames.append(fs[-1])
-            fin.close() 
+            with open(calcconf['points']['points_file'], 'r') as fin:
+                for l in fin:
+                    fs = l.split()
+                    lons.append(float(fs[1]))
+                    lats.append(float(fs[0]))
+                    stnnames.append(fs[-1])
         
             clat = evconf['evloc']['centroid_lat']
             clon = evconf['evloc']['centroid_lon']
             strike = round(evconf['evmech']['strike'])
-            oname = f'data_0_{nind}_{imtstr}_{clat:.4f}_{clon:.4f}_{mag:.2f}_{strike:03d}'
-            fout3 = open(os.path.join(rdir, oname), 'w')
-            fout3.write(f'#  {clat:.4f}  {clon:.4f}  {mag:.2f}  {strike:03d}\n')
-            for pga, lat, lon, stnn, dist in zip(lmean_mgmpe.tolist()[0], lats, lons, stnnames, rjb):
-                #fout.write(f'{lat:.5f} {lon:.5f} {pga:.5f}\n')
-                fout3.write(f'{lat:.5f} {lon:.5f} {pga:.5f} {dist:.2f}\n')
-            fout3.close()
+            oname = f'data_0_{nind}_{imtstr}_{clat:.4f}_{clon:.4f}_{mag:.3f}_{strike:03d}'
+            with open(os.path.join(rdir, oname), 'w') as fout3:
+                fout3.write(f'#  {clat:.4f}  {clon:.4f}  {mag:.3f}  {strike:03d}\n')
+                for pga, lat, lon, stnn, dist in zip(lmean_mgmpe.tolist()[0], lats, lons, stnnames, rjb):
+                    #fout.write(f'{lat:.5f} {lon:.5f} {pga:.5f}\n')
+                    fout3.write(f'{lat:.5f} {lon:.5f} {pga:.5f} {dist:.2f}\n')
             if calcconf['plots']:
                 flat = []
                 flon = []
@@ -134,24 +134,24 @@ if __name__ == "__main__":
                 plt.savefig(f'{oname}.png')
                 plt.close()
 
-        if 'grid' in calcconf and calcconf['grid']['compute']:
+        if bGrid:
             dkm = calcconf['grid']['griddkm']
             flen = faultplane.get_area()/faultplane.get_width()
             oname = os.path.join(rdir, f'template_{imtstr}_L{flen:.6f}_Azi0.txt')
-            if 'rupinfo' in calcconf and calcconf['rupinfo']:
+            if bRupinfo:
                 if isinstance(faultplane, ComplexFaultSurface):
                     top = faultplane.get_top_edge_depth()
                     bottom = float(faultplane.surface_nodes[0].nodes[-1].nodes[0].nodes[0].to_str().split('[')[1].split(']')[0].split(',')[-1])
                 else:
                     top = min(faultplane.top_left.depth, faultplane.top_right.depth)
                     bottom = max(faultplane.bottom_left.depth, faultplane.bottom_right.depth)
-                fout.write(f'{mag:.1f} {flen:.4f} {faultplane.get_width():.4f} {top:.2f} {bottom:.2f}\n')
-                fout2.write(f'{flen:.6f} {oname} {mag:.1f}\n')
+                fout.write(f'{mag:.3f} {flen:.4f} {faultplane.get_width():.4f} {top:.2f} {bottom:.2f}\n')
+                fout2.write(f'{flen:.6f} {oname} {mag:.3f}\n')
             hstr = f'{lmean_mgmpe.shape[1]:d} {lmean_mgmpe.shape[0]:d}\n{flen:f} 0 {dkm:.1f}'
             np.savetxt(oname, lmean_mgmpe, fmt='%.6e', header=hstr, comments='')
 
             if calcconf['plots']:
-                plot_template(lmean_mgmpe, f'templ_{imtstr}_M{mag:.1f}.png')
+                plot_template(lmean_mgmpe, f'templ_{imtstr}_M{mag:.3f}.png')
 
             if calcconf['grid']['asym']:
                 oname = os.path.join(rdir, f'template_{imtstr}_L{flen:.6f}_Azi0_asym.txt')
@@ -166,9 +166,9 @@ if __name__ == "__main__":
                 np.savetxt(oname, lmean_mgmpe, fmt='%.6e', header=hstr, comments='')
 
                 if calcconf['plots']:
-                    plot_template(lmean_mgmpe, f'templ_{imtstr}_M{mag:.1f}_asym.png')
+                    plot_template(lmean_mgmpe, f'templ_{imtstr}_M{mag:.3f}_asym.png')
 
-    if 'grid' in calcconf and calcconf['grid']['compute']:
-        if 'rupinfo' in calcconf and calcconf['rupinfo']:
+    if bGrid:
+        if bRupinfo:
             fout.close()
             fout2.close()

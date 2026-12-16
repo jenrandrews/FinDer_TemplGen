@@ -2577,14 +2577,14 @@
     6.5
    ],
    [
-    8.2,
+    8.186,
     385.8094,
     23.0826,
     0.0,
     20.0
    ],
    [
-    7.8,
+    7.825,
     221.1659,
     23.0756,
     0.0,
@@ -2603,12 +2603,12 @@
    [
     385.809442,
     "makeEventData_EXAMPLE/alpine_fault_rupture_json/template_PGA_L385.809442_Azi0.txt",
-    8.2
+    8.186
    ],
    [
     221.165886,
     "makeEventData_EXAMPLE/alpine_fault_rupture_json/template_PGA_L221.165886_Azi0.txt",
-    7.8
+    7.825
    ]
   ]
  }

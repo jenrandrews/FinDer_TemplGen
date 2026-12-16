@@ -112,15 +112,15 @@ if __name__ == "__main__":
                 logging.info(f'Strike: {istrike:d}')
                 for mag in gm:
                     for centroid_lat, centroid_lon in gm[mag]:
-                        logging.info(f'Mag: {mag:.2f}')
+                        logging.info(f'Mag: {mag:.3f}')
                         lmean_mgmpe, faultplane, rjb, _, _ = gm[mag][(centroid_lat, centroid_lon)]
                         maxpga = max(lmean_mgmpe)
                         logging.info(f'Max PGA: {maxpga:.4f}')
                         if maxpga < log10(2.):
                             continue
-                        oname = f'data_0_{imtstr}_{epilat:.2f}_{epilon:.2f}_{mag:.2f}_{istrike:03d}'
+                        oname = f'data_0_{imtstr}_{epilat:.2f}_{epilon:.2f}_{mag:.3f}_{istrike:03d}'
                         fout = open(oname, 'w')
-                        fout.write(f'#  {epilat:.4f}  {epilon:.4f}  {mag:.2f}  {istrike:03d}\n')
+                        fout.write(f'#  {epilat:.4f}  {epilon:.4f}  {mag:.3f}  {istrike:03d}\n')
                         for pga, lat, lon, stnn in zip(lmean_mgmpe, lats, lons, stnnames):
         #                    fout.write(f'{lat:.5f} {lon:.5f} {stnn} {pga:.5f}\n')
                             fout.write(f'{lat:.5f} {lon:.5f} {pga:.5f}\n')
